@@ -8,6 +8,7 @@ import { formatPrice, APP_CURRENCY, resolveDisplayCurrency } from '@/lib/currenc
 import { CartLineItemThumb } from '@/components/cart/cart-line-item-thumb';
 import { CartShippingEstimator } from '@/components/cart/cart-shipping-estimator';
 import { CouponApplySection } from '@/components/coupon/coupon-apply-section';
+import { FreeDeliveryNudge } from '@/components/cart/free-delivery-nudge';
 import { ShoppingBagIcon } from '@/components/icons/shopping-bag-icon';
 import {
   cartItemsToValidateItems,
@@ -42,6 +43,7 @@ export default function CartPage() {
     isFreeShipping: boolean;
   }>({ code: null, discountAmount: 0, isFreeShipping: false });
   const [minimumOrderAmount, setMinimumOrderAmount] = useState(DEFAULT_MIN_ORDER_VALUE);
+  const [freeDeliveryThreshold, setFreeDeliveryThreshold] = useState(0);
 
   useEffect(() => {
     refreshCart();
@@ -56,6 +58,10 @@ export default function CartPage() {
         const minOrder = Number(res.data.minimumOrderAmount);
         if (Number.isFinite(minOrder) && minOrder >= 0) {
           setMinimumOrderAmount(minOrder);
+        }
+        const freeDelivery = Number(res.data.freeDeliveryThreshold);
+        if (Number.isFinite(freeDelivery) && freeDelivery >= 0) {
+          setFreeDeliveryThreshold(freeDelivery);
         }
       })
       .catch(() => {
@@ -439,6 +445,16 @@ export default function CartPage() {
                   </span>
                 </div>
               )}
+              </div>
+              <div className="mt-4">
+                <FreeDeliveryNudge
+                  items={items}
+                  bundles={bundles}
+                  subtotal={subtotal}
+                  currency={displayCurrency}
+                  freeDeliveryThreshold={freeDeliveryThreshold}
+                  freeShippingCoupon={couponMeta.isFreeShipping && Boolean(couponMeta.code)}
+                />
               </div>
               <div className="mt-4">
                 <CouponApplySection

@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { formatVariantAttributes } from '../format-variant-attributes';
 
 describe('formatVariantAttributes', () => {

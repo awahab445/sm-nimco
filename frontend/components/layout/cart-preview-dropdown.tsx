@@ -16,6 +16,7 @@ import {
 } from '@/lib/use-cart-item-fallback-images';
 import { storeSettingsApi, type CartBundleRow, type CartItem } from '@/lib/api-client';
 import { CartThresholdProgress } from '@/components/cart/cart-threshold-progress';
+import { FreeDeliveryNudge } from '@/components/cart/free-delivery-nudge';
 import { CartShippingEstimator } from '@/components/cart/cart-shipping-estimator';
 import { CartQuickUpsells } from '@/components/cart/cart-quick-upsells';
 
@@ -340,12 +341,23 @@ export function CartPreviewDropdown({
                 </span>
               </div>
               <div className="mt-3">
-                <CartThresholdProgress
-                  subtotal={subtotal}
-                  currency={displayCurrency}
-                  minimumOrderAmount={minimumOrderAmount}
-                  freeDeliveryThreshold={freeDeliveryThreshold}
-                />
+                {subtotal < minimumOrderAmount || !(freeDeliveryThreshold > 0) ? (
+                  <CartThresholdProgress
+                    subtotal={subtotal}
+                    currency={displayCurrency}
+                    minimumOrderAmount={minimumOrderAmount}
+                    freeDeliveryThreshold={freeDeliveryThreshold}
+                  />
+                ) : (
+                  // shortcut: drawer has no validated coupon state, so a free-shipping coupon isn't detected here.
+                  <FreeDeliveryNudge
+                    items={items}
+                    bundles={bundles}
+                    subtotal={subtotal}
+                    currency={displayCurrency}
+                    freeDeliveryThreshold={freeDeliveryThreshold}
+                  />
+                )}
               </div>
               <CartShippingEstimator
                 items={items}
