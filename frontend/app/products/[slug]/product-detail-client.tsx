@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { productApi, inventoryApi, type Product, type ProductVariant } from '@/lib/api-client';
@@ -150,6 +150,11 @@ function swatchColor(value: string): string | null {
   if (named[v]) return named[v];
   if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(value.trim())) return value.trim();
   return null;
+}
+
+/** Columns that spread `n` items over the fewest rows as evenly as possible. */
+function balancedCols(n: number, max: number): number {
+  return Math.max(1, Math.ceil(n / Math.ceil(n / max)));
 }
 
 function isWeightOption(code: string, label: string): boolean {
@@ -778,7 +783,22 @@ export function ProductDetailClient() {
                             </span>
                           ) : null}
                         </p>
-                        <div className={`mt-2.5 flex flex-wrap ${colorMode ? 'gap-2.5' : 'gap-2'}`}>
+                        <div
+                          className={`mt-2.5 ${
+                            colorMode
+                              ? 'flex flex-wrap gap-2.5'
+                              : hasPackLadder && def.values.some((v) => parsePackGrams(v) != null)
+                                ? 'grid gap-2 grid-cols-[repeat(var(--cols-m),minmax(0,1fr))] sm:grid-cols-[repeat(var(--cols-d),minmax(0,1fr))]'
+                                : 'flex flex-wrap gap-2'
+                          }`}
+                          // Balanced rows (5 → 3+2, not 4+1): max 3 per row on mobile, 4 on desktop.
+                          style={
+                            {
+                              '--cols-m': balancedCols(def.values.length, 3),
+                              '--cols-d': balancedCols(def.values.length, 4),
+                            } as CSSProperties
+                          }
+                        >
                           {def.values.map((value) => {
                             const active = selectedOptions[def.code] === value;
                             const available = isOptionValueAvailable(def.code, value);
@@ -828,7 +848,10 @@ export function ProductDetailClient() {
                                 {(() => {
                                   const perKg = optionPerKg(def.code, value);
                                   return perKg ? (
-                                    <span className="block text-[11px] leading-tight opacity-75">{perKg}</span>
+                                    // Inline color: a global span color rule otherwise beats inheritance on the active pill.
+                                    <span className="block text-[11px] leading-tight opacity-90" style={{ color: 'inherit' }}>
+                                      {perKg}
+                                    </span>
                                   ) : null;
                                 })()}
                               </button>
