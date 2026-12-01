@@ -7,7 +7,17 @@ import { productApi, inventoryApi, type Product, type ProductVariant } from '@/l
 import { useCartStore } from '@/lib/cart.store';
 import { getInlineStockAlertMessage } from '@/lib/cart-errors';
 import { notifyAddToCartSuccess } from '@/lib/notify-add-to-cart';
-import { formatPrice } from '@/lib/currency';
+import { formatPrice, formatPriceWhole } from '@/lib/currency';
+import {
+  bestSavingVsSmaller,
+  bestUpgradeSaving,
+  formatPackSize,
+  parsePackGrams,
+  pricePerKg,
+  toPacks,
+  variantOptions as extractVariantOptions,
+  type Pack,
+} from '@/lib/weight-packs';
 import { storefrontUi } from '@/lib/storefront-ui';
 import { ProductImageGallery } from '@/components/product/product-image-gallery';
 import { ProductStockAlert } from '@/components/product/product-stock-alert';
@@ -110,32 +120,6 @@ function normalizeProduct(raw: Record<string, unknown>): Product {
 
 function toUnknownRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
-}
-
-function toText(v: unknown): string | undefined {
-  if (typeof v === 'string') {
-    const t = v.trim();
-    return t ? t : undefined;
-  }
-  return undefined;
-}
-
-function extractVariantOptions(variant: ProductVariant): Record<string, string> {
-  if (variant.optionValues && variant.optionValues.length > 0) {
-    const map: Record<string, string> = {};
-    for (const ov of variant.optionValues) {
-      map[ov.option.code] = ov.value.value;
-    }
-    return map;
-  }
-  const attrs = (variant.attributes as Record<string, unknown> | undefined) ?? {};
-  const legacy = (attrs.optionValues as Record<string, unknown> | undefined) ?? {};
-  const map: Record<string, string> = {};
-  for (const [key, val] of Object.entries(legacy)) {
-    const txt = toText(val);
-    if (txt) map[key] = txt;
-  }
-  return map;
 }
 
 function isColorOption(code: string, label: string): boolean {
@@ -630,6 +614,33 @@ export function ProductDetailClient() {
     Number.isFinite(priceNum) &&
     Number.isFinite(compareAtPrice) &&
     priceNum < compareAtPrice;
+  const packs = toPacks(
+    variants.map((v) => ({
+      id: v.id,
+      price: Number(v.price),
+      options: extractVariantOptions(v),
+      name: v.name,
+      inStock: availability[v.id] === undefined ? undefined : availability[v.id] > 0,
+    })),
+  );
+  const hasPackLadder = new Set(packs.map((p) => p.grams)).size > 1;
+  const currentPack = hasPackLadder ? packs.find((p) => p.id === currentVariant?.id) : undefined;
+  const packSavingVsSmaller = currentPack ? bestSavingVsSmaller(currentPack, packs) : null;
+  const packUpgrade = currentPack ? bestUpgradeSaving(currentPack, packs) : null;
+  const selectPack = (pack: Pack) => {
+    const v = variants.find((x) => x.id === pack.id);
+    if (!v) return;
+    setSelectedVariant(v);
+    setSelectedOptions(pack.options);
+  };
+  /** Per-kg label for a size option button, given the other selected options. */
+  const optionPerKg = (code: string, value: string): string | null => {
+    if (!hasPackLadder || parsePackGrams(value) == null) return null;
+    const v = findExactVariant({ ...selectedOptions, [code]: value });
+    const pack = v ? packs.find((p) => p.id === v.id) : undefined;
+    return pack ? `${formatPriceWhole(pricePerKg(pack.price, pack.grams))}/kg` : null;
+  };
+
   const variantFullySelected = Boolean(findExactVariant(selectedOptions));
   const atcDisabled =
     adding || !hasVariant || !currentVariant || !inStock || (requiresOptionSelection && !variantFullySelected);
@@ -702,6 +713,30 @@ export function ProductDetailClient() {
                 </p>
               ) : null}
             </div>
+
+            {currentPack ? (
+              <div className="mt-1.5 space-y-1 text-[13px]">
+                <p className="text-muted-foreground">
+                  {formatPriceWhole(pricePerKg(currentPack.price, currentPack.grams))}/kg
+                </p>
+                {packSavingVsSmaller ? (
+                  <p className="font-medium text-success">
+                    {formatPackSize(currentPack.grams)} saves {formatPriceWhole(packSavingVsSmaller.savings)} vs{' '}
+                    {packSavingVsSmaller.count}×{formatPackSize(packSavingVsSmaller.pack.grams)}
+                  </p>
+                ) : null}
+                {packUpgrade ? (
+                  <button
+                    type="button"
+                    onClick={() => selectPack(packUpgrade.pack)}
+                    className={`text-left font-medium underline underline-offset-2 ${storefrontUi.link}`}
+                  >
+                    Get {formatPackSize(packUpgrade.pack.grams)} and save {formatPriceWhole(packUpgrade.savings)} vs{' '}
+                    {packUpgrade.count}×{formatPackSize(currentPack.grams)}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
 
             {isSingleVariantDisplay ? (
               <div className="mt-3 flex flex-wrap gap-2" aria-label="Product options">
@@ -790,6 +825,12 @@ export function ProductDetailClient() {
                                 }`}
                               >
                                 {value}
+                                {(() => {
+                                  const perKg = optionPerKg(def.code, value);
+                                  return perKg ? (
+                                    <span className="block text-[11px] leading-tight opacity-75">{perKg}</span>
+                                  ) : null;
+                                })()}
                               </button>
                             );
                           })}
